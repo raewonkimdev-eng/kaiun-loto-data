@@ -63,9 +63,9 @@ function parse(g) {
   return { rows, errors, warnings };
 }
 
-// 지금(일본 시간) 기준으로 결과가 이미 나와 있어야 하는 마지막 추첨일. 추첨 다음 날 정오까지는 여유를 둔다
+// 지금(일본 시간) 기준으로 결과가 이미 나와 있어야 하는 마지막 추첨일. 추첨 다음 날 18시까지는 여유를 둔다 (원본 저장소가 하루쯤 늦을 때가 있다)
 function expectedLatest(g, lastRow, now = Date.now()) {
-  const cutoff = now + JST - 36 * 3600e3;   // 추첨일 0시 + 36시간 = 다음 날 12:00(일본 시간)까지 여유
+  const cutoff = now + JST - 42 * 3600e3;   // 추첨일 0시 + 42시간 = 다음 날 18:00(일본 시간)까지 여유
   let t = Date.parse(lastRow.date + 'T00:00:00Z') + DAY, round = lastRow.round, missing = [];
   for (; t <= cutoff; t += DAY) if (isDrawDay(g, t)) missing.push({ round: ++round, date: new Date(t).toISOString().slice(0, 10) });
   return missing;

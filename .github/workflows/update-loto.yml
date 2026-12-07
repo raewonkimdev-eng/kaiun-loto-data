@@ -8,7 +8,9 @@ on:
   # Actions 탭에서 손으로 실행 (자동 가져오기도 함께 실행)
   workflow_dispatch:
   # 추첨 다음 날 자동 가져오기: 화(월 추첨)·금(목 추첨)·토(금 추첨) 일본 시간 10:00, 12:00, 18:00
-  # 18:00 실행에서 여전히 빠진 회차가 있으면 실패 → GitHub 가 메일로 알려 준다
+  # 빠진 회차가 있으면 '고치는 방법'이 적힌 안내 글(이슈)을 자동으로 만들고 실행을 실패로 표시한다 → GitHub 가 메일로 알려 준다
+  #   · 원본이 회차를 건너뜀: 알아챈 즉시
+  #   · 원본 지연: 추첨 다음 날 18:00 실행에서도 없을 때
   schedule:
     - cron: '0 1 * * 2,5,6'
     - cron: '0 3 * * 2,5,6'
@@ -16,6 +18,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 concurrency:
   group: update-loto
@@ -62,6 +65,30 @@ jobs:
             echo
           done
 
+      # 빠진 회차 확인 (건너뜀·지연). 안내문은 .missing-issue.md 에 만들어진다
       - name: Check for missing rounds
-        if: github.event_name == 'schedule'
-        run: node scripts/build.js --check-stale
+        id: check
+        run: node scripts/check-missing.js
+
+      # 안내 글(이슈): 빠진 회차가 있으면 만들거나 내용을 고치고, 다 채워졌으면 닫는다
+      - name: Open or close the reminder issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MISSING: ${{ steps.check.outputs.missing }}
+          TITLE: ${{ steps.check.outputs.title }}
+        run: |
+          gh label create missing-round --color D93F0B --description "당첨번호 직접 입력 필요" --force >/dev/null
+          n=$(gh issue list --label missing-round --state open --json number -q '.[0].number')
+          if [ "$MISSING" = "true" ]; then
+            if [ -n "$n" ]; then gh issue edit "$n" --title "$TITLE" --body-file .missing-issue.md
+            else gh issue create --title "$TITLE" --label missing-round --body-file .missing-issue.md; fi
+          elif [ -n "$n" ]; then
+            gh issue close "$n" --comment "빠진 회차가 모두 채워져 자동으로 닫습니다."
+          fi
+
+      # 자동 실행에서만 실패로 표시 (직접 고쳐 저장한 push 는 실패로 만들지 않는다)
+      - name: Fail when rounds are missing
+        if: github.event_name != 'push' && steps.check.outputs.missing == 'true'
+        run: |
+          echo "빠진 회차가 있습니다. 저장소의 Issues 탭에서 안내 글을 확인하세요."
+          exit 1

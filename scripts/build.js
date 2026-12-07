@@ -110,4 +110,5 @@ function main() {
     console.log(`✔ data/${g}.json 갱신: 第${history[0].round}回 ~ 第${json.latestRound}回 (${history.length}회)`);
   }
 }
-main();
+module.exports = { GAMES, parse, expectedLatest, isDrawDay };
+if (require.main === module) main();
